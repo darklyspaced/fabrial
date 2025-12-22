@@ -2,8 +2,8 @@
 
 sudo -v
 
-cmake -S . -B build
-cmake --build build --target run &
+cmake --preset debug
+cmake --build --preset debug-run &
 PID=$!
 
 while ! ifconfig utun20 >/dev/null 2>&1; do
