@@ -30,26 +30,31 @@ template <> struct std::formatter<IPv4Addr> {
 class IPv4Packet {
   public:
     IPv4Packet(std::span<const uint8_t> packet);
+    IPv4Packet(size_t size, IPv4Addr source, IPv4Addr destination, uint8_t time_to_live,
+               uint8_t protocol);
 
-    IPv4Addr source();
-    IPv4Addr destination();
-    uint8_t get_protocol();
-    std::span<const uint8_t> get_body();
+    IPv4Addr source() const;
+    IPv4Addr destination() const;
+    uint8_t get_protocol() const;
+    std::vector<uint8_t> to_bytes() const;
+    std::span<const uint8_t> get_body() const;
 
-    // this would probably make the data packing a bit better and make less padding but i'd have
-    // to investigate to see
+    void set_checksum();
+    void set_body(std::span<const uint8_t> body);
+
   private:
-    // not std::byte since std::byte != 8 bits on all platforms (just 99%)
+    // not std::byte since std::byte != 8 bits on all platforms, we want octets
     // 4 high bits are version, low 4 bits are ihl
-    uint8_t version_ihl{};
-    uint8_t tos{};
-    uint16_t total_length{};
+    uint8_t version_ihl;
+    uint8_t tos{}; // for defining things like how important the packet is to be let through for the
+                   // network
+    uint16_t total_length;
     uint16_t identification{};
     // 3 high bits are flags, low 13 bits are fragment offset
     uint16_t flags_fragoffset{};
-    uint8_t time_to_live{};
-    uint8_t protocol{};
-    uint16_t header_cksum{};
+    uint8_t time_to_live;
+    uint8_t protocol;
+    uint16_t header_cksum;
     IPv4Addr source_address;
     IPv4Addr destination_address;
     std::span<const uint8_t> body{};

@@ -16,7 +16,6 @@
 #include <unistd.h>
 
 #include <stdlib.h>
-#include <unordered_map>
 
 #include "include/ipv4.hpp"
 #include "include/tcp.hpp"
@@ -49,7 +48,7 @@ int tun(void) {
     sc.sc_len = sizeof(sc);
     sc.sc_family = AF_SYSTEM;
     sc.ss_sysaddr = AF_SYS_CONTROL;
-    sc.sc_unit = 21;
+    sc.sc_unit = 20;
 
     // If the connect is successful, a tun%d device will be created, where "%d"
     // is our unit number -1
@@ -79,12 +78,12 @@ int main() {
 
         len = read(utunfd, buf, ETHERNET_MTU);
 
-        // First 4 bytes of read data are the AF: 2 for AF_INET, 1E for
-        // AF_INET6, etc.. MacOS uses little endian by default.
-        int le_protocol = (buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3];
-        std::cout << "transmission protocol: " << le_protocol << "\n";
+        // First 4 octets of read data are the AF: 2 for AF_INET, 1E for
+        // AF_INET6, etc..
+        int protocol = (buf[0] << 24) | (buf[1] << 16) | (buf[2] << 8) | buf[3];
+        std::cout << "transmission protocol: " << protocol << "\n";
 
-        if (le_protocol != 2) {
+        if (protocol != 2) {
             std::cout << "received non ipv4 packet, ignoring...\n";
             continue;
         }
