@@ -1,5 +1,6 @@
 #pragma once
 
+#include <boost/functional/hash.hpp>
 #include <cassert>
 #include <cstddef>
 #include <cstdint>
@@ -12,6 +13,8 @@ struct IPv4Addr {
     std::tuple<uint8_t, uint8_t, uint8_t, uint8_t> addr;
 
     constexpr IPv4Addr(uint8_t a, uint8_t b, uint8_t c, uint8_t d);
+    bool operator==(const IPv4Addr&) const = default;
+    uint32_t to_bytes() const;
 };
 
 template <> struct std::formatter<IPv4Addr> {

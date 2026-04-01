@@ -93,15 +93,13 @@ class SendSequenceSpace {
     // send window
     int wnd{};
     // send urgent pointer
-    int up{};
+    bool up = false;
     // segment sequence number used for last window update
     int wl1{};
     // segment acknowledgment number used for last window update
     int wl2{};
     // initial send sequence number
     int iss{};
-
-    SendSequenceSpace() {}
 };
 
 //                     1          2          3
@@ -120,7 +118,7 @@ class RecieveSequenceSpace {
     // receive window
     int wnd;
     // receive urgent pointer
-    int up;
+    bool up = false;
     // initial receive sequence number
     int irs;
 
@@ -134,10 +132,23 @@ class RecieveSequenceSpace {
 
 class TCB {
   public:
+    /// expecting a SYN
     void process(int fd, const IPv4Packet packet, const TcpPacket tcp);
+    static std::optional<TCB> accept(int fd, const IPv4Packet ip, const TcpPacket tcp);
+    static std::optional<TCB> on_packet(int fd, const IPv4Packet ip, const TcpPacket tcp);
 
   private:
+    TCB(RecieveSequenceSpace r, SendSequenceSpace s);
     State state{State::Listen};
     SendSequenceSpace sss = SendSequenceSpace();
     RecieveSequenceSpace rss;
+};
+
+struct Quad {
+    IPv4Addr src;
+    IPv4Addr dest;
+    int src_port;
+    int dst_port;
+
+    bool operator==(const Quad&) const = default;
 };

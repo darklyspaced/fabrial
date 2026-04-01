@@ -16,8 +16,10 @@
 #include <unistd.h>
 
 #include <stdlib.h>
+#include <unordered_map>
 
 #include "include/ipv4.hpp"
+#include "include/parsing.hpp"
 #include "include/tcp.hpp"
 
 // originally by by Jonathan Levin, then modified.
@@ -70,13 +72,13 @@ int main() {
     }
 
     std::cout << "Successfully established UTUN interface" << "\n";
+    std::unordered_map<Quad, TCB> connections{};
 
     while (true) {
         const size_t ETHERNET_MTU = 1500;
         unsigned char buf[ETHERNET_MTU];
-        int len;
 
-        len = read(utunfd, buf, ETHERNET_MTU);
+        read(utunfd, buf, ETHERNET_MTU);
 
         // First 4 octets of read data are the AF: 2 for AF_INET, 1E for
         // AF_INET6, etc..
@@ -89,23 +91,31 @@ int main() {
         }
 
         std::span<uint8_t> s{reinterpret_cast<uint8_t*>(buf), ETHERNET_MTU};
-        IPv4Packet packet = IPv4Packet(s);
-        if (packet.get_protocol() != 6) {
+        IPv4Packet ip = IPv4Packet(s);
+        if (ip.get_protocol() != 6) {
             std::cout << "received non TCP packet, ignoring...";
             continue;
         }
-        TcpPacket tcp = TcpPacket(packet.get_body());
-        std::cout << std::format("{}:{} -> {}:{} {}b of TCP\n", packet.source(),
-                                 tcp.get_source_port(), packet.destination(),
-                                 tcp.get_destination_port(), tcp.get_data().size());
-        tcp.print_seq();
+        TcpPacket tcp = TcpPacket(ip.get_body());
+        std::cout << std::format("{}:{} -> {}:{} {}b of TCP\n", ip.source(), tcp.get_source_port(),
+                                 ip.destination(), tcp.get_destination_port(),
+                                 tcp.get_data().size());
 
-        for (int i{4}; i < len; i++) {
-            printf("%02x ", buf[i]);
-            if ((i - 4) % 16 == 15)
-                printf("\n");
+        Quad q =
+            Quad{ip.source(), ip.destination(), tcp.get_source_port(), tcp.get_destination_port()};
+
+        if (auto search = connections.find(q); search != connections.end()) {
+            search->second.on_packet(utunfd, ip, tcp);
+        } else {
+            try {
+                auto tcb = TCB::accept(utunfd, ip, tcp);
+                connections.insert(std::make_pair(q, tcb.value()));
+            } catch (const std::bad_optional_access& e) {
+                std::cout << "expected SYN to open new connection: " << e.what() << "\n";
+            }
         }
-        printf("\n");
+
+        TCB::accept(utunfd, ip, tcp);
     }
 
     return (0);

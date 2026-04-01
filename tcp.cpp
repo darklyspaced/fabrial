@@ -1,13 +1,13 @@
+#include "include/tcp.hpp"
+#include "include/ipv4.hpp"
+#include "include/parsing.hpp"
+#include <cassert>
 #include <cstdint>
 #include <iostream>
-#include <random>
+#include <optional>
 #include <span>
 #include <unistd.h>
 #include <vector>
-
-#include "include/ipv4.hpp"
-#include "include/parsing.hpp"
-#include "include/tcp.hpp"
 
 // https://datatracker.ietf.org/doc/html/rfc9293
 TcpPacket::TcpPacket(std::span<const uint8_t> packet)
@@ -37,7 +37,6 @@ void TcpPacket::print_seq() {
 }
 
 std::vector<uint8_t> TcpPacket::to_bytes() const&& {
-    // TODO: refactor directly into a buf writer
     BufWriter w = BufWriter();
     w.write(this->source_port);
     w.write(this->destination_port);
@@ -72,44 +71,49 @@ void TcpPacket::set_ack(uint32_t ack) {
 }
 int TcpPacket::get_destination_port() const { return destination_port; }
 int TcpPacket::get_source_port() const { return source_port; }
+TCB::TCB(RecieveSequenceSpace r, SendSequenceSpace s) : state(State::SynRcvd), sss(s), rss(r) {}
 
-void TCB::process(int fd, const IPv4Packet ip, const TcpPacket tcp) {
-    switch (this->state) {
-    case Closed:
-        return;
-    case Listen:
-        if (tcp.syn()) {
-            // NOTE:  make sure we don't allocate any local state until a connection is ESTAB to
-            // prevent SYN flood attacks
+std::optional<TCB> TCB::accept(int fd, const IPv4Packet ip, const TcpPacket tcp) {
+    if (tcp.syn()) {
+        // NOTE:  make sure we don't allocate any local state until a connection is ESTAB to
+        // prevent SYN flood attacks
 
-            // sender (client) info
-            rss = RecieveSequenceSpace(tcp.get_seq() + 1, tcp.get_window(), 0, tcp.get_seq());
+        // sender (client) info
+        auto rss = RecieveSequenceSpace(tcp.get_seq() + 1, tcp.get_window(), 0, tcp.get_seq());
 
-            // our (server) info
-            sss.iss = 0;
-            sss.una = sss.iss;
-            sss.nxt = sss.una + 1;
-            sss.wnd = 16348;
-            // don't care about wl1, wl2 for now
+        // our (server) info
+        auto sss = SendSequenceSpace();
+        sss.iss = 0;
+        sss.una = sss.iss;
+        sss.nxt = sss.una + 1;
+        sss.wnd = 16348; // just an agreed upon default
+        // don't care about wl1, wl2 for now
 
-            TcpPacket syn_ack =
-                TcpPacket(tcp.get_destination_port(), tcp.get_source_port(), sss.wnd,
-                          sss.iss); // HACK: update this to be random so we can tell if we have a
-                                    // duplicate connection and respond appropriately otherwise seq
-                                    // might overlap and we get confused
+        TcpPacket syn_ack =
+            TcpPacket(tcp.get_destination_port(), tcp.get_source_port(), sss.wnd,
+                      sss.iss); // HACK: update this to be random so we can tell if we have a
+                                // duplicate connection and respond appropriately otherwise seq
+                                // might overlap and we get confused but cpp random numbers are
 
-            syn_ack.set_syn();
-            syn_ack.set_ack(rss.nxt); // ack == next octet we expect to recieve
-            std::vector<uint8_t> tcp_packet = std::move(syn_ack).to_bytes();
+        syn_ack.set_syn();
+        syn_ack.set_ack(rss.nxt); // ack == next octet we expect to recieve
+        std::vector<uint8_t> tcp_packet = std::move(syn_ack).to_bytes();
 
-            std::vector<uint8_t> response{0x00, 0x00, 0x00, 0x02};
-            IPv4Packet ip_header = IPv4Packet(tcp_packet.size(), ip.destination(), ip.source(), 64,
-                                              6); // tcp protocol = 6
-            ip_header.set_body(tcp_packet);
-            std::vector<uint8_t> ip_packet = std::move(ip_header).to_bytes();
-            response.insert(response.end(), ip_packet.begin(), ip_packet.end());
+        std::vector<uint8_t> response{0x00, 0x00, 0x00, 0x02};
+        IPv4Packet ip_header = IPv4Packet(tcp_packet.size(), ip.destination(), ip.source(), 64,
+                                          6); // tcp protocol = 6
+        ip_header.set_body(tcp_packet);
+        std::vector<uint8_t> ip_packet = std::move(ip_header).to_bytes();
+        response.insert(response.end(), ip_packet.begin(), ip_packet.end());
 
-            write(fd, ip_packet.data(), ip_packet.size());
-        }
-    };
+        write(fd, ip_packet.data(), ip_packet.size());
+
+        return TCB(rss, sss);
+    } else {
+        return std::nullopt;
+    }
+}
+
+std::optional<TCB> TCB::on_packet(int fd, const IPv4Packet ip, const TcpPacket tcp) {
+    assert(false);
 }

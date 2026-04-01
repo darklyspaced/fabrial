@@ -9,7 +9,8 @@
             "cacheVariables": {
                 "CMAKE_BUILD_TYPE": "Debug",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
-                "CMAKE_CXX_FLAGS_INIT": "-Wall -Wextra -Wpedantic"
+                "CMAKE_CXX_FLAGS_INIT": "-Wall -Wextra -Wpedantic",
+                "BOOST_ROOT": "/opt/homebrew/include/boost/"
             }
         }
     ],

@@ -48,8 +48,8 @@ std::vector<uint8_t> IPv4Packet::to_bytes() const {
     w.write(this->time_to_live);
     w.write(this->protocol);
     w.write(this->header_cksum);
-    w.write(this->source_address);
-    w.write(this->destination_address);
+    w.write(this->source_address.to_bytes());
+    w.write(this->destination_address.to_bytes());
     w.write(this->body);
 
     return std::move(w).finish();
@@ -75,3 +75,7 @@ IPv4Addr IPv4Packet::source() const { return source_address; }
 IPv4Addr IPv4Packet::destination() const { return destination_address; }
 uint8_t IPv4Packet::get_protocol() const { return protocol; }
 std::span<const uint8_t> IPv4Packet::get_body() const { return body; }
+uint32_t IPv4Addr::to_bytes() const {
+    return (std::get<3>(addr) << 24) | (std::get<2>(addr) << 16) | (std::get<1>(addr) << 8) |
+           (std::get<0>(addr));
+}
